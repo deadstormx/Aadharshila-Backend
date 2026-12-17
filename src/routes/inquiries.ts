@@ -1,8 +1,10 @@
 import { Router } from "express";
-import rateLimit from "express-rate-limit";
+import { rateLimit } from "express-rate-limit";
 import { z } from "zod";
 import { Inquiry } from "../models/Inquiry.js";
 import { sendInquiryEmail } from "../utils/mailer.js";
+import { isValidObjectId } from "mongoose";
+import { requireAdmin } from "./auth.js";
 
 const router = Router();
 
@@ -33,4 +35,29 @@ router.post("/", limiter, async (req, res) => {
   res.status(201).json({ message: "Inquiry received" });
 });
 
+
+router.get("/", requireAdmin, async (_req, res) => {
+  res.json(await Inquiry.find().sort({ createdAt: -1 }).lean());
+});
+
+router.patch("/:id", requireAdmin, async (req, res) => {
+  const status = z
+    .enum(["New", "Contacted", "In Discussion", "Completed", "Archived"])
+    .safeParse(req.body?.status);
+  if (!isValidObjectId(req.params.id) || !status.success) {
+    res.status(400).json({ message: "Invalid request" });
+    return;
+  }
+  await Inquiry.findByIdAndUpdate(req.params.id, { status: status.data });
+  res.json({ ok: true });
+});
+
+router.delete("/:id", requireAdmin, async (req, res) => {
+  if (!isValidObjectId(req.params.id)) {
+    res.status(400).json({ message: "Invalid request" });
+    return;
+  }
+  await Inquiry.findByIdAndDelete(req.params.id);
+  res.json({ ok: true });
+});
 export default router;

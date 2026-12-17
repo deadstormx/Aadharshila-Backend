@@ -1,4 +1,9 @@
 import "dotenv/config";
+import { setServers } from "node:dns";
+import cookieParser from "cookie-parser";
+import authRoutes from "./routes/auth.js";
+
+setServers(["8.8.8.8", "1.1.1.1"]);
 import express, { type ErrorRequestHandler } from "express";
 import cors from "cors";
 import helmet from "helmet";
@@ -13,12 +18,14 @@ if (!MONGODB_URI || !CLIENT_ORIGIN) {
 const app = express();
 app.set("trust proxy", 1); // for hosting behind one proxy
 app.use(helmet());
-app.use(cors({ origin: CLIENT_ORIGIN }));
+app.use(cors({ origin: CLIENT_ORIGIN, credentials: true }));
+app.use(cookieParser());
 app.use(express.json({ limit: "20kb" }));
 
 app.get("/api/health", (_req, res) => {
   res.json({ ok: true });
 });
+app.use("/api/auth", authRoutes);
 app.use("/api/inquiries", inquiryRoutes);
 
 const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
