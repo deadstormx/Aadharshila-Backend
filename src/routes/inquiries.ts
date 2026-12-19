@@ -1,9 +1,10 @@
 import { Router } from "express";
 import { rateLimit } from "express-rate-limit";
+import { isValidObjectId } from "mongoose";
 import { z } from "zod";
 import { Inquiry } from "../models/Inquiry.js";
-import { sendInquiryEmail } from "../utils/mailer.js";
-import { isValidObjectId } from "mongoose";
+import { checkEmailDomain } from "../utils/emailCheck.js";
+import { sendCustomerConfirmation, sendInquiryEmail } from "../utils/mailer.js";
 import { requireAdmin } from "./auth.js";
 
 const router = Router();
@@ -27,14 +28,20 @@ router.post("/", limiter, async (req, res) => {
     return;
   }
 
+  const emailCheck = await checkEmailDomain(parsed.data.email);
+  if (!emailCheck.ok) {
+    res.status(400).json({ message: emailCheck.message });
+    return;
+  }
+
   await Inquiry.create(parsed.data);
 
-  // The lead is already saved, so an email failure shouldn't fail the request
+  // The lead is already saved, so email problems must not fail the request
   sendInquiryEmail(parsed.data).catch((err) => console.error("Email failed:", err));
+  sendCustomerConfirmation(parsed.data).catch((err) => console.error("Customer email failed:", err));
 
   res.status(201).json({ message: "Inquiry received" });
 });
-
 
 router.get("/", requireAdmin, async (_req, res) => {
   res.json(await Inquiry.find().sort({ createdAt: -1 }).lean());
@@ -60,4 +67,5 @@ router.delete("/:id", requireAdmin, async (req, res) => {
   await Inquiry.findByIdAndDelete(req.params.id);
   res.json({ ok: true });
 });
+
 export default router;

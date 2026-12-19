@@ -131,3 +131,36 @@ export async function sendResetCode(code: string) {
     attachments: [{ filename: "logo.png", path: path.resolve("assets/logo.png"), cid: "logo" }],
   });
 }
+export async function sendCustomerConfirmation(data: InquiryEmail) {
+  await transporter().sendMail({
+    from: `"Aadharshila Construction" <${process.env.SMTP_USER}>`,
+    to: data.email,
+    subject: "We received your inquiry | Aadharshila Construction",
+    text: `Dear ${data.customerName}, thank you for contacting Aadharshila Construction. We have received your inquiry about ${data.service} and will get back to you soon.`,
+    html: `
+      <div style="background:#f6f4ef;padding:28px 12px;font-family:Arial,Helvetica,sans-serif">
+        <div style="max-width:520px;margin:auto;background:#ffffff;border-radius:14px;border-top:5px solid #b18a62;padding:36px 30px;text-align:center">
+          <img src="cid:logo" alt="Aadharshila Construction" width="96" />
+          <p style="margin:24px 0 6px;color:#b18a62;font-size:11px;letter-spacing:3px">THANK YOU</p>
+          <h1 style="margin:0 0 16px;font:normal 26px Georgia,serif;color:#252622;line-height:1.3">
+            We've received your inquiry, ${escapeHtml(data.customerName.split(" ")[0])}.
+          </h1>
+          <p style="margin:0;color:#4a4c46;font-size:15px;line-height:1.7">
+            Thank you for reaching out about <strong>${escapeHtml(data.service)}</strong>.
+            Our team will review your message and get back to you soon.
+          </p>
+          <div style="margin:26px 0;padding:16px 18px;background:#f6f4ef;border-radius:8px;text-align:left;color:#252622;font-size:14px;line-height:1.8">
+            <span style="color:#b18a62;font-size:11px;letter-spacing:2px">YOUR REQUEST</span><br>
+            Service: ${escapeHtml(data.service)}<br>
+            Location: ${escapeHtml(data.location)}<br>
+            Budget: ${escapeHtml(data.budget)}
+          </div>
+          <p style="margin:0;color:#8a8d85;font-size:12px;line-height:1.6">
+            You can reply to this email if you'd like to add anything.<br>
+            If you didn't make this request, you can safely ignore this message.
+          </p>
+        </div>
+      </div>`,
+    attachments: [{ filename: "logo.png", path: path.resolve("assets/logo.png"), cid: "logo" }],
+  });
+}
