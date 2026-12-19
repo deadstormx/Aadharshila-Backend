@@ -150,6 +150,36 @@ router.post("/reset-password", limiter(10), async (req, res) => {
   res.json({ ok: true });
 });
 
+router.post("/change-password", limiter(5), requireAdmin, async (req, res) => {
+  const { currentPassword, newPassword } = req.body ?? {};
+  const password = strongPassword.safeParse(newPassword);
+  if (!password.success) {
+    res.status(400).json({ message: password.error.issues[0].message });
+    return;
+  }
+
+  const admin = await getAdmin();
+  if (typeof currentPassword !== "string" || !(await bcrypt.compare(currentPassword, admin!.passwordHash))) {
+    res.status(400).json({ message: "Current password is wrong" });
+    return;
+  }
+  if (currentPassword === newPassword) {
+    res.status(400).json({ message: "Choose a password you haven't used now" });
+    return;
+  }
+
+  const updated = await Admin.findByIdAndUpdate(
+    "admin",
+    { $set: { passwordHash: await bcrypt.hash(password.data, 12) }, $inc: { tokenVersion: 1 } },
+    { returnDocument: "after" },
+  );
+
+  // Other signed-in devices are logged out; this one stays signed in
+  const token = jwt.sign({ v: updated!.tokenVersion }, process.env.JWT_SECRET!, { expiresIn: "7d" });
+  res.cookie("admin_token", token, { ...cookieOptions, maxAge: 7 * 24 * 60 * 60 * 1000 });
+  res.json({ ok: true });
+});
+
 router.post("/logout", (_req, res) => {
   res.clearCookie("admin_token", cookieOptions);
   res.json({ ok: true });
