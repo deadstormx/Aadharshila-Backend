@@ -7,14 +7,98 @@ const transporter = () =>
     auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS },
   });
 
-export async function sendInquiryEmail(data: Record<string, string>) {
-  const { SMTP_USER, NOTIFY_EMAIL } = process.env;
+interface InquiryEmail {
+  customerName: string;
+  email: string;
+  phone: string;
+  service: string;
+  location: string;
+  budget: string;
+  message: string;
+}
+
+const escapeHtml = (value: string) =>
+  value.replace(/[&<>"']/g, (char) =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]!,
+  );
+
+export async function sendInquiryEmail(data: InquiryEmail) {
+  const digits = data.phone.replace(/\D/g, "");
+  const whatsapp = digits.length === 10 && digits.startsWith("9") ? `977${digits}` : digits;
+  const adminUrl = `${process.env.CLIENT_ORIGIN?.split(",")[0].trim()}/admin/inquiries`;
+  const received = new Date().toLocaleString("en-GB", {
+    timeZone: "Asia/Kathmandu",
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
+
+  const row = (label: string, value: string) => `
+    <tr>
+      <td style="padding:12px 0;border-bottom:1px solid #eee6da;width:110px;color:#b18a62;font-size:11px;letter-spacing:2px;text-transform:uppercase;vertical-align:top">${label}</td>
+      <td style="padding:12px 0;border-bottom:1px solid #eee6da;color:#252622;font-size:15px">${value}</td>
+    </tr>`;
+
+  const button = (href: string, label: string, filled: boolean) => `
+    <a href="${href}" style="display:inline-block;margin:4px;padding:13px 26px;border-radius:6px;font-size:13px;font-weight:bold;text-decoration:none;${
+      filled
+        ? "background:#252622;color:#ffffff;"
+        : "border:1px solid #252622;color:#252622;"
+    }">${label}</a>`;
+
   await transporter().sendMail({
-    from: SMTP_USER,
-    to: NOTIFY_EMAIL,
+    from: `"Aadharshila Website" <${process.env.SMTP_USER}>`,
+    to: process.env.NOTIFY_EMAIL,
     replyTo: data.email,
-    subject: `New inquiry from ${data.customerName}`,
-    text: Object.entries(data).map(([key, value]) => `${key}: ${value}`).join("\n"),
+    subject: `New inquiry: ${data.service} from ${data.customerName}`,
+    text: [
+      `New inquiry received ${received}`,
+      `Name: ${data.customerName}`,
+      `Email: ${data.email}`,
+      `Phone: ${data.phone}`,
+      `Service: ${data.service}`,
+      `Location: ${data.location}`,
+      `Budget: ${data.budget}`,
+      "",
+      data.message,
+    ].join("\n"),
+    html: `
+      <div style="background:#f6f4ef;padding:28px 12px;font-family:Arial,Helvetica,sans-serif">
+        <div style="max-width:560px;margin:auto;background:#ffffff;border-radius:14px;border-top:5px solid #b18a62;padding:34px 30px">
+          <div style="text-align:center">
+            <img src="cid:logo" alt="Aadharshila Construction" width="96" />
+            <p style="margin:22px 0 6px;color:#b18a62;font-size:11px;letter-spacing:3px">NEW INQUIRY</p>
+            <h1 style="margin:0;font:normal 26px Georgia,serif;color:#252622;line-height:1.3">
+              ${escapeHtml(data.customerName)} would like to start a project
+            </h1>
+            <p style="margin:10px 0 0;color:#8a8d85;font-size:13px">Received ${received} (Nepal time)</p>
+          </div>
+
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:28px;border-top:1px solid #eee6da">
+            ${row("Service", escapeHtml(data.service))}
+            ${row("Location", escapeHtml(data.location))}
+            ${row("Budget", escapeHtml(data.budget))}
+            ${row("Phone", `<a href="tel:${escapeHtml(data.phone)}" style="color:#252622">${escapeHtml(data.phone)}</a>`)}
+            ${row("Email", `<a href="mailto:${escapeHtml(data.email)}" style="color:#252622">${escapeHtml(data.email)}</a>`)}
+          </table>
+
+          <p style="margin:26px 0 8px;color:#b18a62;font-size:11px;letter-spacing:2px">THEIR MESSAGE</p>
+          <div style="padding:16px 18px;background:#f6f4ef;border-left:3px solid #b18a62;border-radius:4px;color:#252622;font-size:15px;line-height:1.7">
+            ${escapeHtml(data.message).replace(/\n/g, "<br>")}
+          </div>
+
+          <div style="margin-top:30px;text-align:center">
+            ${button(`mailto:${escapeHtml(data.email)}`, "Reply by email", true)}
+            ${button(`tel:${escapeHtml(data.phone)}`, "Call now", false)}
+            ${whatsapp.length >= 10 ? button(`https://wa.me/${whatsapp}`, "WhatsApp", false) : ""}
+          </div>
+
+          <p style="margin:30px 0 0;text-align:center;color:#8a8d85;font-size:12px">
+            Sent automatically from your website.
+            <a href="${adminUrl}" style="color:#b18a62">View in admin</a>
+          </p>
+        </div>
+      </div>`,
+    attachments: [{ filename: "logo.png", path: path.resolve("assets/logo.png"), cid: "logo" }],
   });
 }
 
